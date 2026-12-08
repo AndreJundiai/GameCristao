@@ -19,12 +19,12 @@ Jogo de cartas com perguntas para conversas profundas sobre fé, relacionamentos
 | ⚡ Desafios | orar, elogiar, cantar, testemunhar |
 | 📖 Quiz Bíblico | complete o versículo e perguntas bíblicas |
 
-Para adicionar cartas, edite `docs/cartas.js`.
+Para adicionar cartas, edite `cartas.js`.
 
 ## Jogar online
 🌐 **https://andrejundiai.github.io/GameCristao/**
 
-O site fica no GitHub Pages (pasta `docs/`). Não há servidor: o navegador de quem **cria a sala** (o anfitrião) guarda o jogo, e os outros se conectam direto a ele (WebRTC via [PeerJS](https://peerjs.com)).
+O site fica no GitHub Pages (raiz do repositório). Não há servidor: o navegador de quem **cria a sala** (o anfitrião) guarda o jogo, e os outros se conectam direto a ele (WebRTC via [PeerJS](https://peerjs.com)).
 - O anfitrião precisa **manter a aba aberta** durante o jogo. Se recarregar a página, a sala é reaberta e os jogadores voltam sozinhos.
 - Se o anfitrião fechar o jogo, a sala acaba.
 
@@ -34,7 +34,7 @@ npm start   # abre em http://localhost:8080
 ```
 
 ### Estrutura
-- `docs/index.html` — telas e conexão
-- `docs/logica.js` — regras do jogo (roda no navegador do anfitrião)
-- `docs/cartas.js` — as perguntas
-- `docs/peerjs.min.js` — biblioteca PeerJS 1.5.4
+- `index.html` — telas e conexão
+- `logica.js` — regras do jogo (roda no navegador do anfitrião)
+- `cartas.js` — as perguntas
+- `peerjs.min.js` — biblioteca PeerJS 1.5.4

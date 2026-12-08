@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "description": "Jogo cristão de conversa multiplayer online",
   "scripts": {
-    "start": "python3 -m http.server 8080 -d docs",
-    "atualizar-peerjs": "cp node_modules/peerjs/dist/peerjs.min.js docs/"
+    "start": "python3 -m http.server 8080 -d .",
+    "atualizar-peerjs": "cp node_modules/peerjs/dist/peerjs.min.js ./"
   },
   "repository": {
     "type": "git",
