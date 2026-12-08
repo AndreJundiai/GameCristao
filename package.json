@@ -2,9 +2,9 @@
   "name": "coracao-aberto",
   "version": "1.0.0",
   "description": "Jogo cristão de conversa multiplayer online",
-  "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "python3 -m http.server 8080 -d docs",
+    "atualizar-peerjs": "cp node_modules/peerjs/dist/peerjs.min.js docs/"
   },
   "repository": {
     "type": "git",
@@ -16,10 +16,11 @@
     "url": "https://github.com/AndreJundiai/GameCristao/issues"
   },
   "homepage": "https://github.com/AndreJundiai/GameCristao#readme",
-  "dependencies": {
-    "ws": "^8.23.1"
-  },
   "engines": {
     "node": ">=18"
+  },
+  "devDependencies": {
+    "peer": "^1",
+    "peerjs": "1.5.4"
   }
 }

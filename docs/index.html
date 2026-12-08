@@ -119,6 +119,7 @@
         <button class="btn" id="bIniciar">Começar o jogo ▶</button>
         <span id="lEsperando" class="muted">Aguardando o anfitrião começar…</span>
       </div>
+      <div id="lDica" class="muted" style="text-align:center;font-size:.85rem">💡 Você é o anfitrião: mantenha esta aba aberta durante o jogo — a sala funciona pelo seu navegador.</div>
     </div>
   </section>
 
@@ -143,53 +144,106 @@
   </section>
 </div>
 
+<script src="peerjs.min.js"></script>
+<script src="cartas.js"></script>
+<script src="logica.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-let ws, meuId = null, S = null, pendente = null;
+const PREFIXO = 'coracao-aberto-jogo-cristao-';
+const qs = new URLSearchParams(location.search);
+// ?peerhost=...&peerport=... permite usar um servidor PeerJS próprio (opcional)
+const OPC_PEER = qs.get('peerhost') ? { host: qs.get('peerhost'), port: +qs.get('peerport') || 443, path: '/', secure: qs.get('peerport') ? false : true } : {};
+let peer = null, conn = null, sala = null, meuId = null, S = null, souAnfitriao = false, tentativas = 0;
+const conexoes = new Map();
 
 $('nome').value = localStorage.getItem('ca_nome') || '';
-const salaUrl = new URLSearchParams(location.search).get('sala');
+const salaUrl = qs.get('sala');
 if (salaUrl) $('codigoEntrar').value = salaUrl.toUpperCase();
 
-function erro(msg) { const e = $('erro'); e.textContent = msg; e.classList.remove('hidden'); clearTimeout(erro.t); erro.t = setTimeout(() => e.classList.add('hidden'), 3500); }
-function mandar(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+function erro(msg) { const e = $('erro'); e.textContent = msg; e.classList.remove('hidden'); clearTimeout(erro.t); erro.t = setTimeout(() => e.classList.add('hidden'), 4000); }
+function linkSala(codigo) { const u = new URL(location.href); u.searchParams.set('sala', codigo); return u.toString(); }
+function novoCodigo() { const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Array.from({ length: 5 }, () => L[Math.floor(Math.random() * L.length)]).join(''); }
 
-function conectar(primeira) {
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${proto}://${location.host}`);
-  ws.onopen = () => { if (primeira) mandar(primeira); };
-  ws.onmessage = (ev) => {
-    const m = JSON.parse(ev.data);
-    if (m.t === 'erro') { erro(m.msg); if (!meuId) { ws.onclose = null; ws.close(); } }
-    else if (m.t === 'entrou') {
-      meuId = m.id; localStorage.setItem('ca_tok_' + m.sala, m.token); localStorage.setItem('ca_sala', m.sala);
-      history.replaceState(null, '', '?sala=' + m.sala);
-    }
-    else if (m.t === 'estado') { S = m.s; render(); }
-    else if (m.t === 'reacao') flutuar(m.e, m.nome);
-  };
-  ws.onclose = () => {
-    if (!meuId || !S) return;
-    erro('Conexão perdida. Reconectando…');
-    setTimeout(() => { meuId = null; conectar({ t: 'entrar', sala: S.codigo, nome: $('nome').value, token: localStorage.getItem('ca_tok_' + S.codigo) }); }, 1500);
-  };
+function receber(m) {
+  if (m.t === 'erro') { erro(m.msg); if (m.fatal && !meuId) encerrar(); }
+  else if (m.t === 'entrou') { meuId = m.id; localStorage.setItem('ca_tok_' + m.sala, m.token); history.replaceState(null, '', linkSala(m.sala)); }
+  else if (m.t === 'estado') { S = m.s; render(); }
+  else if (m.t === 'reacao') flutuar(m.e, m.nome);
 }
+function mandar(m) {
+  if (souAnfitriao && sala) sala.tratar('local', m);
+  else if (conn && conn.open) conn.send(m);
+}
+function encerrar() { const p = peer; peer = conn = sala = null; souAnfitriao = false; conexoes.clear(); try { p && p.destroy(); } catch (e) {} }
+
+// ANFITRIÃO: o navegador de quem cria a sala guarda o jogo e repassa para todos
+function criarSala(nome, codigo, salvo) {
+  encerrar();
+  const novo = !codigo;
+  codigo = codigo || novoCodigo();
+  const meuPeer = peer = new Peer(PREFIXO + codigo, OPC_PEER);
+  meuPeer.on('open', () => {
+    if (novo) Object.keys(localStorage).filter((k) => k.startsWith('ca_host_')).forEach((k) => localStorage.removeItem(k));
+    souAnfitriao = true; tentativas = 0;
+    sala = new Sala(codigo, CATEGORIAS,
+      (cid, msg) => (cid === 'local' ? receber(msg) : conexoes.get(cid)?.send(msg)),
+      (d) => localStorage.setItem('ca_host_' + codigo, JSON.stringify(d)), salvo);
+    sala.tratar('local', { t: 'entrar', nome, token: localStorage.getItem('ca_tok_' + codigo), anfitriao: true });
+  });
+  meuPeer.on('connection', (c) => {
+    c.on('open', () => conexoes.set(c.connectionId, c));
+    c.on('data', (m) => sala && sala.tratar(c.connectionId, m));
+    c.on('close', () => { conexoes.delete(c.connectionId); sala && sala.sair(c.connectionId); });
+    c.on('error', () => {});
+  });
+  meuPeer.on('disconnected', () => { if (peer === meuPeer) setTimeout(() => { try { meuPeer.reconnect(); } catch (e) {} }, 2000); });
+  meuPeer.on('error', (e) => {
+    if (peer !== meuPeer) return;
+    if (e.type === 'unavailable-id') {
+      if (novo) return criarSala(nome);
+      if (tentativas++ < 15) { erro('Reabrindo a sala…'); return setTimeout(() => criarSala(nome, codigo, salvo), 3000); }
+      erro('Não foi possível reabrir a sala. Crie uma nova.'); encerrar();
+    } else if (!sala) { erro('Não foi possível conectar (' + e.type + '). Verifique a internet e tente de novo.'); encerrar(); }
+  });
+}
+
+// JOGADOR: conecta direto no navegador do anfitrião
+function entrarSala(nome, codigo) {
+  encerrar();
+  const meuPeer = peer = new Peer(undefined, OPC_PEER);
+  const reconectar = () => { if (peer === meuPeer && tentativas++ < 20) setTimeout(() => entrarSala(nome, codigo), 3000); };
+  meuPeer.on('open', () => {
+    const c = conn = meuPeer.connect(PREFIXO + codigo, { reliable: true });
+    c.on('open', () => { tentativas = 0; c.send({ t: 'entrar', nome, token: localStorage.getItem('ca_tok_' + codigo) }); });
+    c.on('data', receber);
+    c.on('close', () => { if (peer !== meuPeer || !meuId) return; meuId = null; erro('Conexão com o anfitrião perdida. Tentando voltar…'); reconectar(); });
+  });
+  meuPeer.on('error', (e) => {
+    if (peer !== meuPeer) return;
+    if (e.type === 'peer-unavailable') {
+      if (S) { erro('O anfitrião saiu. Tentando reconectar…'); return reconectar(); }
+      erro('Sala não encontrada. Confira o código — o anfitrião precisa estar com o jogo aberto.'); encerrar();
+    } else if (!S) { erro('Não foi possível conectar (' + e.type + '). Verifique a internet e tente de novo.'); encerrar(); }
+  });
+}
+
+window.addEventListener('beforeunload', (e) => { if (souAnfitriao && S && S.fase !== 'fim' && S.jogadores.length > 1) { e.preventDefault(); e.returnValue = ''; } });
 
 function pegarNome() {
   const n = $('nome').value.trim();
   if (!n) { erro('Digite seu nome.'); $('nome').focus(); return null; }
   localStorage.setItem('ca_nome', n); return n;
 }
-$('bCriar').onclick = () => { const nome = pegarNome(); if (nome) conectar({ t: 'criar', nome }); };
+$('bCriar').onclick = () => { const nome = pegarNome(); if (nome) criarSala(nome); };
 $('bEntrar').onclick = () => {
-  const nome = pegarNome(); const sala = $('codigoEntrar').value.trim().toUpperCase();
-  if (!nome) return; if (!sala) return erro('Digite o código da sala.');
-  conectar({ t: 'entrar', sala, nome, token: localStorage.getItem('ca_tok_' + sala) });
+  const nome = pegarNome(); const cod = $('codigoEntrar').value.trim().toUpperCase();
+  if (!nome) return; if (!cod) return erro('Digite o código da sala.');
+  tentativas = 0; entrarSala(nome, cod);
 };
 $('codigoEntrar').onkeydown = (e) => { if (e.key === 'Enter') $('bEntrar').click(); };
 $('bCopiar').onclick = () => {
-  const link = `${location.origin}${location.pathname}?sala=${S.codigo}`;
+  const link = linkSala(S.codigo);
   navigator.clipboard?.writeText(link).then(() => erro('Link copiado! Envie para os amigos.'), () => prompt('Copie o link:', link));
 };
 $('bIniciar').onclick = () => mandar({ t: 'iniciar' });
@@ -222,6 +276,7 @@ function render() {
     $('bIniciar').disabled = S.jogadores.length < 2;
     $('bIniciar').title = S.jogadores.length < 2 ? 'Precisa de pelo menos 2 jogadores' : '';
     $('lEsperando').classList.toggle('hidden', souHost);
+    $('lDica').classList.toggle('hidden', !souHost);
     return;
   }
   tela('telaJogo');
@@ -293,9 +348,11 @@ function flutuar(e, nome) {
   document.body.appendChild(el); setTimeout(() => el.remove(), 2500);
 }
 
-// reconectar automaticamente se a página for recarregada dentro de uma sala
-if (salaUrl && localStorage.getItem('ca_tok_' + salaUrl.toUpperCase()) && localStorage.getItem('ca_nome')) {
-  conectar({ t: 'entrar', sala: salaUrl.toUpperCase(), nome: localStorage.getItem('ca_nome'), token: localStorage.getItem('ca_tok_' + salaUrl.toUpperCase()) });
+// recarregou a página dentro de uma sala? volta para ela
+if (salaUrl && localStorage.getItem('ca_nome')) {
+  const cod = salaUrl.toUpperCase(), nome = localStorage.getItem('ca_nome'), salvo = localStorage.getItem('ca_host_' + cod);
+  if (salvo) criarSala(nome, cod, JSON.parse(salvo));
+  else if (localStorage.getItem('ca_tok_' + cod)) entrarSala(nome, cod);
 }
 </script>
 </body>

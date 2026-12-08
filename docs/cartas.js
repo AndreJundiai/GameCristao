@@ -4,7 +4,7 @@
 //        desafio = algo para fazer agora
 //        quiz = múltipla escolha (a primeira opção é a correta; o servidor embaralha)
 
-const CATEGORIAS = {
+window.CATEGORIAS = {
   fe: {
     nome: 'Fé & Caminhada', icone: '🔥', cor: '#e8743b',
     cartas: [
@@ -129,4 +129,3 @@ const CATEGORIAS = {
   },
 };
 
-module.exports = { CATEGORIAS };

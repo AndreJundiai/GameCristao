@@ -19,18 +19,22 @@ Jogo de cartas com perguntas para conversas profundas sobre fé, relacionamentos
 | ⚡ Desafios | orar, elogiar, cantar, testemunhar |
 | 📖 Quiz Bíblico | complete o versículo e perguntas bíblicas |
 
-Para adicionar cartas, edite `cartas.js`.
+Para adicionar cartas, edite `docs/cartas.js`.
+
+## Jogar online
+🌐 **https://andrejundiai.github.io/GameCristao/**
+
+O site fica no GitHub Pages (pasta `docs/`). Não há servidor: o navegador de quem **cria a sala** (o anfitrião) guarda o jogo, e os outros se conectam direto a ele (WebRTC via [PeerJS](https://peerjs.com)).
+- O anfitrião precisa **manter a aba aberta** durante o jogo. Se recarregar a página, a sala é reaberta e os jogadores voltam sozinhos.
+- Se o anfitrião fechar o jogo, a sala acaba.
 
 ## Rodar no computador
 ```bash
-npm install
-npm start        # abre em http://localhost:3000
+npm start   # abre em http://localhost:8080
 ```
 
-## Colocar online (grátis)
-O jogo é um servidor Node.js com WebSocket, então precisa de uma hospedagem que rode Node (não basta GitHub Pages). Exemplo com o **Render**:
-1. Em render.com → *New → Web Service* → conecte este repositório.
-2. Build command: `npm install` · Start command: `npm start`.
-3. Compartilhe a URL gerada. Também funciona em Railway, Fly.io, Koyeb etc.
-
-> No plano gratuito do Render o servidor "dorme" após um tempo sem uso; o primeiro acesso pode levar ~1 minuto.
+### Estrutura
+- `docs/index.html` — telas e conexão
+- `docs/logica.js` — regras do jogo (roda no navegador do anfitrião)
+- `docs/cartas.js` — as perguntas
+- `docs/peerjs.min.js` — biblioteca PeerJS 1.5.4
