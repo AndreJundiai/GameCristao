@@ -19,7 +19,10 @@ Jogo de cartas com perguntas para conversas profundas sobre fé, relacionamentos
 | ⚡ Desafios | orar, elogiar, cantar, testemunhar |
 | 📖 Quiz Bíblico | complete o versículo e perguntas bíblicas |
 
-Para adicionar cartas, edite `cartas.js`.
+Para adicionar cartas, edite `cartas.js` ou `cartas-extras.js`.
+
+## Jogar sem internet
+Na tela inicial, clique em **🖨️ Imprimir as cartas** (`imprimir.html`): escolha os baralhos e imprima em A4 (9 cartas por folha, com folha de regras e versos opcionais).
 
 ## Jogar online
 🌐 **https://andrejundiai.github.io/GameCristao/**

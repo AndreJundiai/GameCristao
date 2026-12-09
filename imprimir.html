@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Imprimir cartas — Coração Aberto</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💛</text></svg>">
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:#2b2140; background:#ece8f5; }
+  button { font:inherit; cursor:pointer; border:0; border-radius:12px; padding:.7em 1.2em; font-weight:600; }
+  .btn { background:#f2b632; color:#2a1d00; } .btn2 { background:#3b3163; color:#fff; }
+  a { color:#5b3fb0; }
+
+  /* painel de opções (não sai na impressão) */
+  .controles { max-width:900px; margin:0 auto; padding:20px; display:grid; gap:14px; }
+  .controles h1 { margin:.2em 0; }
+  .caixa { background:#fff; border-radius:16px; padding:16px; box-shadow:0 4px 16px #0001; display:grid; gap:10px; }
+  .cats { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:8px; }
+  .cats label, .opc label { display:flex; gap:.5em; align-items:center; cursor:pointer; }
+  .resumo { font-weight:700; }
+  .dica { font-size:.9rem; color:#6d5f8a; }
+
+  /* folhas */
+  .folhas { display:flex; flex-direction:column; align-items:center; gap:16px; padding-bottom:40px; }
+  .folha { width:210mm; min-height:297mm; background:#fff; padding:10mm; box-shadow:0 4px 20px #0002; }
+  .grade { display:grid; grid-template-columns:repeat(3, 63mm); grid-auto-rows:88mm; gap:0; justify-content:center; }
+  .carta { border:0.3mm dashed #999; padding:4mm; display:flex; flex-direction:column; gap:2.5mm; position:relative; overflow:hidden; break-inside:avoid; }
+  .carta .faixa { margin:-4mm -4mm 0; padding:2mm 4mm; background:var(--cor); color:#fff; font-weight:800; font-size:9pt; display:flex; justify-content:space-between;
+                  -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .carta .tipo { font-size:7.5pt; font-weight:700; color:var(--cor); text-transform:uppercase; letter-spacing:.05em; }
+  .carta .txt { font-size:11pt; font-weight:600; line-height:1.3; flex:1; display:flex; align-items:center; justify-content:center; text-align:center; }
+  .carta.longa .txt { font-size:9.5pt; }
+  .carta .ops { font-size:8.5pt; display:grid; gap:1mm; }
+  .carta .resp { font-size:7pt; color:#555; transform:rotate(180deg); text-align:center; border-top:0.2mm solid #ccc; padding-top:1mm; }
+  .carta .rodape { font-size:6.5pt; color:#999; text-align:center; }
+  .verso { display:flex; align-items:center; justify-content:center; flex-direction:column; gap:3mm; background:var(--cor); color:#fff; text-align:center;
+           -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .verso .ic { font-size:28pt; } .verso b { font-size:12pt; }
+  .regras h2 { margin:0 0 4mm; } .regras { font-size:11pt; line-height:1.5; }
+  .regras h3 { margin:5mm 0 2mm; }
+  .regras table { border-collapse:collapse; width:100%; font-size:10pt; } .regras td { border:0.3mm solid #ccc; padding:2mm; }
+
+  @page { size:A4; margin:0; }
+  @media print {
+    body { background:#fff; }
+    .controles { display:none; }
+    .folhas { gap:0; padding:0; }
+    .folha { box-shadow:none; page-break-after:always; }
+    .folha:last-child { page-break-after:auto; }
+  }
+</style>
+</head>
+<body>
+<div class="controles">
+  <div><a href="./">⬅ Voltar ao jogo online</a></div>
+  <h1>🖨️ Imprimir cartas para jogar sem internet</h1>
+  <div class="caixa">
+    <b>1. Escolha os baralhos</b>
+    <div class="cats" id="cats"></div>
+  </div>
+  <div class="caixa opc">
+    <b>2. Opções</b>
+    <label><input type="checkbox" id="oRegras" checked> Incluir folha de regras</label>
+    <label><input type="checkbox" id="oVerso"> Incluir versos das cartas (imprima frente e verso, virando pela borda longa)</label>
+  </div>
+  <div class="caixa">
+    <div class="resumo" id="resumo"></div>
+    <div class="dica">Dica: no diálogo de impressão escolha <b>A4</b>, escala <b>100%</b> (ou "tamanho real") e marque <b>"Gráficos de fundo"</b> para sair colorido. Depois é só recortar nas linhas tracejadas — cada carta tem 6,3 × 8,8 cm, o tamanho de uma carta de baralho.</div>
+    <div><button class="btn" onclick="print()">🖨️ Imprimir</button></div>
+  </div>
+</div>
+<div class="folhas" id="folhas"></div>
+
+<script src="cartas.js"></script>
+<script src="cartas-extras.js"></script>
+<script>
+const CAT = window.CATEGORIAS;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const POR_FOLHA = 9;
+const TIPOS = { q: 'Pergunta', todos: 'Todos respondem', desafio: 'Desafio', dupla: 'Desafio em dupla', mimica: 'Mímica — não mostre!', quiz: 'Quiz — outro jogador lê' };
+
+// embaralhamento com semente fixa: a mesma carta sai sempre igual
+function embaralharFixo(arr, semente) {
+  let s = 0; for (const ch of semente) s = (s * 31 + ch.charCodeAt(0)) >>> 0;
+  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a;
+}
+
+const $cats = document.getElementById('cats');
+$cats.innerHTML = Object.entries(CAT).map(([k, c]) =>
+  `<label><input type="checkbox" value="${k}" checked> ${c.icone} ${esc(c.nome)} <span class="dica">(${c.cartas.length})</span></label>`).join('');
+document.querySelectorAll('input').forEach((i) => (i.onchange = montar));
+
+function htmlCarta(k, bruta) {
+  const d = CAT[k];
+  const c = typeof bruta === 'string' ? { t: 'q', x: bruta } : bruta;
+  let txt = c.x, extra = '';
+  if (c.t === 'dupla') {
+    txt = txt.replace(/^\{parceiro\}/, 'Seu(sua) parceiro(a)').replaceAll('{parceiro}', 'seu(sua) parceiro(a)');
+    extra = '<div class="rodape">Parceiro(a) = jogador à sua esquerda</div>';
+  }
+  if (c.t === 'mimica') extra = '<div class="rodape">Faça a mímica sem falar. Quem acertar ganha 2 pontos, e você também!</div>';
+  if (c.t === 'quiz') {
+    const ops = embaralharFixo(c.o, c.x);
+    const certa = ops.indexOf(c.o[0]);
+    extra = `<div class="ops">${ops.map((o, i) => `<div><b>${'ABCD'[i]})</b> ${esc(o)}</div>`).join('')}</div>
+      <div class="resp">Resposta: ${'ABCD'[certa]}) ${esc(c.o[0])}${c.r ? ' — ' + esc(c.r) : ''}</div>`;
+  }
+  const longa = txt.length > 110 || c.t === 'quiz';
+  return `<div class="carta ${longa ? 'longa' : ''}" style="--cor:${d.cor}">
+    <div class="faixa"><span>${d.icone} ${esc(d.nome)}</span><span>💛</span></div>
+    <div class="tipo">${TIPOS[c.t]}</div>
+    <div class="txt">${c.t === 'mimica' ? '🎭 ' : ''}${esc(txt)}</div>${extra}</div>`;
+}
+const htmlVerso = (k) => { const d = CAT[k]; return `<div class="carta verso" style="--cor:${d.cor}"><span class="ic">${d.icone}</span><b>${esc(d.nome)}</b><span>💛 Coração Aberto</span></div>`; };
+
+function regras() {
+  return `<div class="folha regras">
+    <h2>💛 Coração Aberto — Regras para jogar com as cartas impressas</h2>
+    <p>Um jogo cristão de conversa, fé e desafios para 2 a 12 pessoas. Os pontos são só uma brincadeira — o prêmio é a conversa!</p>
+    <h3>Preparação</h3>
+    <p>Recorte as cartas e separe em montes por baralho (pela cor), virados para baixo. Para marcar pontos use papel e caneta, feijões ou balinhas.</p>
+    <h3>Como jogar</h3>
+    <ol>
+      <li>Na sua vez, escolha um monte e tire a carta de cima (ou embaralhe tudo num monte só para ser surpresa).</li>
+      <li>Leia a carta em voz alta e faça o que ela pede.</li>
+      <li>Se o grupo gostou da resposta ou se você cumpriu o desafio, cada pessoa diz <b>"Amém!"</b> e você ganha <b>1 ponto por amém</b>.</li>
+      <li>A vez passa para a pessoa à sua esquerda. Jogue quantas rodadas quiserem.</li>
+    </ol>
+    <h3>Tipos de carta</h3>
+    <table>
+      <tr><td>🔥🤝💎😄 <b>Perguntas</b></td><td>Responda com sinceridade. Cartas "Todos respondem" são para o grupo inteiro.</td></tr>
+      <tr><td>⚡ <b>Desafios</b></td><td>Cumpra na hora. Cumpriu? O grupo dá os améns.</td></tr>
+      <tr><td>👥 <b>Desafio em dupla</b></td><td>Faça junto com quem está à sua esquerda. Os dois ganham os améns.</td></tr>
+      <tr><td>🎭 <b>Mímica Bíblica</b></td><td><b>Não mostre a carta!</b> Faça a mímica sem falar. Quem acertar ganha 2 pontos e você também ganha 2.</td></tr>
+      <tr><td>📖 <b>Quiz Bíblico</b></td><td>Dê a carta para o jogador à sua direita ler a pergunta e as opções. A resposta está de cabeça para baixo no pé da carta. Acertou: 2 pontos.</td></tr>
+    </table>
+    <h3>Dicas</h3>
+    <ul>
+      <li>Não gostou da carta? Cada jogador pode trocar de carta 1 vez por partida.</li>
+      <li>Para um tempo por vez, usem o cronômetro do celular (1 minuto funciona bem).</li>
+      <li>Jogue online também: <b>andrejundiai.github.io/GameCristao</b></li>
+    </ul>
+    <p style="text-align:center;margin-top:8mm"><i>"Onde estiverem dois ou três reunidos em meu nome, ali estou eu no meio deles." — Mateus 18:20</i></p>
+  </div>`;
+}
+
+function montar() {
+  const sel = [...document.querySelectorAll('#cats input:checked')].map((i) => i.value);
+  const cartas = sel.flatMap((k) => CAT[k].cartas.map((c) => [k, c]));
+  const verso = document.getElementById('oVerso').checked;
+  let html = document.getElementById('oRegras').checked ? regras() : '';
+  for (let i = 0; i < cartas.length; i += POR_FOLHA) {
+    const grupo = cartas.slice(i, i + POR_FOLHA);
+    html += `<div class="folha"><div class="grade">${grupo.map(([k, c]) => htmlCarta(k, c)).join('')}</div></div>`;
+    if (verso) {
+      // espelha cada linha para os versos coincidirem com as frentes
+      const linhas = [];
+      for (let r = 0; r < POR_FOLHA; r += 3) {
+        const l = grupo.slice(r, r + 3).map(([k]) => htmlVerso(k));
+        while (l.length < 3 && grupo.length > r) l.push('<div></div>');
+        linhas.push(l.reverse().join(''));
+      }
+      html += `<div class="folha"><div class="grade">${linhas.join('')}</div></div>`;
+    }
+  }
+  document.getElementById('folhas').innerHTML = html;
+  const folhas = Math.ceil(cartas.length / POR_FOLHA) * (verso ? 2 : 1) + (document.getElementById('oRegras').checked ? 1 : 0);
+  document.getElementById('resumo').textContent = `${cartas.length} cartas selecionadas · ${folhas} folha(s) A4`;
+}
+montar();
+</script>
+</body>
+</html>
