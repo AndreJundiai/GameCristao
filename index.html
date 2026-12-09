@@ -36,6 +36,16 @@
   .barraAudio { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .barraAudio button { padding:.5em .9em; font-size:.95rem; }
   .barraAudio .ligado { background:var(--ok); color:#fff; }
+  .galeria { display:flex; gap:8px; overflow-x:auto; padding:4px 2px 10px; margin-bottom:6px; }
+  .tile { position:relative; flex:none; width:168px; height:126px; border-radius:14px; overflow:hidden; background:#000; border:3px solid transparent; transition:border-color .15s; }
+  .tile.vez { border-color:var(--acc); }
+  .tile.falando { border-color:var(--ok); }
+  .tile video { width:100%; height:100%; object-fit:cover; display:block; }
+  .tile video.espelho { transform:scaleX(-1); }
+  .tile .avatar { display:none; position:absolute; inset:0; align-items:center; justify-content:center; font-size:2.6rem; font-weight:800; color:#fff; background:linear-gradient(135deg,#5b3fb0,#e8743b); }
+  .tile.semVideo .avatar { display:flex; } .tile.semVideo video { visibility:hidden; }
+  .tile .nomeTile { position:absolute; left:6px; bottom:6px; right:6px; font-size:.8rem; background:#0009; color:#fff; padding:2px 6px; border-radius:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  @media (max-width:600px) { .tile { width:120px; height:90px; } }
   .cats { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:8px; }
   .cats label { background:#1f1838; padding:.6em; border-radius:12px; display:flex; gap:.5em; align-items:center; justify-content:flex-start; text-align:left; cursor:pointer; }
   .cats input { width:auto; flex:none; }
@@ -108,7 +118,7 @@
 <div id="erro" class="erro hidden"></div>
 <div id="modalRegras" class="modal hidden"><div class="painel regras" style="max-width:560px"><h3 style="margin-top:0">❓ Como jogar</h3><ol class="passos">
           <li><b>Na sua vez</b>, clique em <b>🎴 Tirar carta</b>.</li>
-          <li><b>Faça o que a carta pede</b>: responda em voz alta (clique em <b>🎙️ Entrar no áudio</b> para todos se ouvirem) ou no chat, cumpra o desafio, faça a mímica…</li>
+          <li><b>Faça o que a carta pede</b>: responda em voz alta (clique em <b>🎙️ Entrar na chamada</b> ou <b>📷 Entrar com câmera</b> para todos se ouvirem e se verem) ou no chat, cumpra o desafio, faça a mímica…</li>
           <li><b>Os outros dão 🙏 Amém</b> se gostaram (+1 ponto cada).</li>
           <li>Clique em <b>✅ Terminei</b> e a vez passa para o próximo.</li>
         </ol>
@@ -134,7 +144,7 @@
       <a class="btn2 imprimir" href="imprimir.html">🖨️ Imprimir as cartas para jogar sem internet</a>
       <details class="regras"><summary>❓ Como jogar</summary><ol class="passos">
           <li><b>Na sua vez</b>, clique em <b>🎴 Tirar carta</b>.</li>
-          <li><b>Faça o que a carta pede</b>: responda em voz alta (clique em <b>🎙️ Entrar no áudio</b> para todos se ouvirem) ou no chat, cumpra o desafio, faça a mímica…</li>
+          <li><b>Faça o que a carta pede</b>: responda em voz alta (clique em <b>🎙️ Entrar na chamada</b> ou <b>📷 Entrar com câmera</b> para todos se ouvirem e se verem) ou no chat, cumpra o desafio, faça a mímica…</li>
           <li><b>Os outros dão 🙏 Amém</b> se gostaram (+1 ponto cada).</li>
           <li>Clique em <b>✅ Terminei</b> e a vez passa para o próximo.</li>
         </ol>
@@ -148,6 +158,8 @@
         <p class="muted">Os pontos são só uma brincadeira — o prêmio é a conversa! 😉</p></details>
     </div>
   </section>
+
+  <div id="galeria" class="galeria hidden"></div>
 
   <!-- LOBBY -->
   <section id="telaLobby" class="hidden">
@@ -487,9 +499,10 @@ function tick() {
 }
 setInterval(tick, 250);
 
-// ---------- ÁUDIO: chamada de voz entre os jogadores (direto entre os aparelhos) ----------
+// ---------- CHAMADA DE ÁUDIO E VÍDEO entre os jogadores (direto entre os aparelhos) ----------
 let audioLigado = false, mudo = false, somenteOuvir = false, meuStream = null, ctxAudio = null;
-const chamadas = new Map();   // peerId remoto -> { call, el }
+let cameraLigada = false, camTrack = null, pretoTrack = null;
+const chamadas = new Map();   // peerId remoto -> { call, el, vid, stream }
 const falando = new Set();    // peerIds falando agora
 const niveis = new Map();     // peerId -> analisador
 
@@ -498,8 +511,18 @@ function streamSilencioso() {
   const ctx = contexto(), dest = ctx.createMediaStreamDestination(), osc = ctx.createOscillator(), g = ctx.createGain();
   g.gain.value = 0; osc.connect(g).connect(dest); osc.start(); return dest.stream;
 }
+function videoPreto() {
+  const cv = document.createElement('canvas'); cv.width = 160; cv.height = 120;
+  const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 160, 120);
+  setInterval(() => g.fillRect(0, 0, 160, 120), 1000);
+  return cv.captureStream(1).getVideoTracks()[0];
+}
 function monitorar(chave, stream) {
-  try { const an = contexto().createAnalyser(); an.fftSize = 512; contexto().createMediaStreamSource(stream).connect(an); niveis.set(chave, an); } catch (e) {}
+  try {
+    if (!stream.getAudioTracks().length) return;
+    const an = contexto().createAnalyser(); an.fftSize = 512;
+    contexto().createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(an); niveis.set(chave, an);
+  } catch (e) {}
 }
 setInterval(() => {
   const buf = new Uint8Array(512);
@@ -514,46 +537,82 @@ setInterval(() => {
     const j = S.jogadores.find((x) => x.id === ch.dataset.jid);
     ch.classList.toggle('falando', !!(j && j.audio && falando.has(j.peerId)));
   });
+  document.querySelectorAll('.tile[data-pid]').forEach((t) => t.classList.toggle('falando', falando.has(t.dataset.pid)));
 }, 150);
 
-async function entrarAudio() {
+function anunciar() { mandar({ t: 'audio', on: audioLigado, mudo, video: cameraLigada }); }
+
+async function entrarAudio(comCamera) {
   contexto();
   somenteOuvir = false;
+  let aud;
   try {
-    meuStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    aud = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   } catch (e) {
-    meuStream = streamSilencioso(); somenteOuvir = true;
+    aud = streamSilencioso(); somenteOuvir = true;
     erro('Microfone não liberado — você vai só ouvir. Para falar, permita o microfone nas configurações do navegador.');
   }
+  pretoTrack = videoPreto();
+  meuStream = new MediaStream([...aud.getAudioTracks(), pretoTrack]);
   audioLigado = true; mudo = somenteOuvir;
   aplicarMudo();
   if (peer?.id) monitorar(peer.id, meuStream);
-  mandar({ t: 'audio', on: true, mudo });
-  renderBarra(); sincronizarAudio();
+  anunciar();
+  sincronizarAudio();
+  if (comCamera === true) alternarCamera();
 }
 function sairAudio() {
   fecharChamadas();
-  meuStream?.getTracks().forEach((t) => t.stop()); meuStream = null;
+  camTrack?.stop(); camTrack = null; cameraLigada = false;
+  meuStream?.getTracks().forEach((t) => t.stop()); meuStream = null; pretoTrack = null;
   if (peer?.id) niveis.delete(peer.id);
-  audioLigado = false; mandar({ t: 'audio', on: false });
-  renderBarra();
+  audioLigado = false; anunciar();
+  renderBarra(); renderGaleria();
 }
 function alternarMudo() {
-  if (somenteOuvir) return erro('Seu microfone não foi liberado. Saia e entre no áudio de novo permitindo o microfone.');
-  mudo = !mudo; aplicarMudo(); mandar({ t: 'audio', on: true, mudo }); renderBarra();
+  if (somenteOuvir) return erro('Seu microfone não foi liberado. Saia e entre de novo permitindo o microfone.');
+  mudo = !mudo; aplicarMudo(); anunciar(); renderBarra(); renderGaleria();
 }
 function aplicarMudo() { meuStream?.getAudioTracks().forEach((t) => (t.enabled = !mudo)); }
-function reanunciarAudio() { if (audioLigado) { if (peer?.id && meuStream) monitorar(peer.id, meuStream); mandar({ t: 'audio', on: true, mudo }); } }
+
+// troca o vídeo enviado sem derrubar a chamada
+function trocarVideo(track) {
+  if (!meuStream) return;
+  meuStream.getVideoTracks().forEach((v) => meuStream.removeTrack(v));
+  meuStream.addTrack(track);
+  for (const reg of chamadas.values()) {
+    const pc = reg.call.peerConnection;
+    const sender = pc && pc.getSenders().find((s) => s.track ? s.track.kind === 'video' : false);
+    if (sender) sender.replaceTrack(track).catch(() => {});
+  }
+}
+async function alternarCamera() {
+  if (!audioLigado) return entrarAudio(true);
+  if (cameraLigada) {
+    trocarVideo(pretoTrack); camTrack?.stop(); camTrack = null; cameraLigada = false;
+  } else {
+    try {
+      const cam = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15 }, facingMode: 'user' } });
+      camTrack = cam.getVideoTracks()[0];
+      camTrack.onended = () => { if (cameraLigada) alternarCamera(); };
+      trocarVideo(camTrack); cameraLigada = true;
+    } catch (e) { return erro('Câmera não liberada. Permita a câmera nas configurações do navegador.'); }
+  }
+  anunciar(); renderBarra(); renderGaleria();
+}
+function reanunciarAudio() { if (audioLigado) { if (peer?.id && meuStream) monitorar(peer.id, meuStream); anunciar(); } }
 
 function registrarChamada(call) {
-  const reg = { call, el: null };
+  const reg = { call, el: null, vid: null, stream: null };
   chamadas.set(call.peer, reg);
   call.on('stream', (st) => {
     if (reg.el) return;
+    reg.stream = st;
     const el = reg.el = document.createElement('audio');
     el.autoplay = true; el.playsInline = true; el.srcObject = st; document.body.appendChild(el);
     el.play().catch(() => { erro('Toque na tela para ouvir o áudio 🔊'); document.addEventListener('click', () => el.play(), { once: true }); });
     monitorar(call.peer, st);
+    renderGaleria();
   });
   const fim = () => { if (chamadas.get(call.peer) === reg) removerChamada(call.peer); };
   call.on('close', fim); call.on('error', fim);
@@ -563,6 +622,7 @@ function removerChamada(pid) {
   chamadas.delete(pid); niveis.delete(pid); falando.delete(pid);
   try { reg.call.close(); } catch (e) {}
   if (reg.el) { reg.el.srcObject = null; reg.el.remove(); }
+  renderGaleria();
 }
 function fecharChamadas() { for (const pid of [...chamadas.keys()]) removerChamada(pid); }
 function receberChamada(call) {
@@ -570,25 +630,62 @@ function receberChamada(call) {
   if (chamadas.has(call.peer)) removerChamada(call.peer);
   call.answer(meuStream); registrarChamada(call);
 }
-// liga para quem está no áudio e desliga de quem saiu. Para não duplicar, quem tem o ID "menor" é quem liga.
+// liga para quem está na chamada e desliga de quem saiu. Para não duplicar, quem tem o ID "menor" é quem liga.
 function sincronizarAudio() {
-  renderBarra();
+  renderBarra(); renderGaleria();
   if (!S || !peer?.id) return;
   const noAudio = new Set(S.jogadores.filter((j) => j.audio && j.online && j.peerId && j.id !== meuId).map((j) => j.peerId));
   for (const pid of [...chamadas.keys()]) if (!audioLigado || !noAudio.has(pid)) removerChamada(pid);
   if (!audioLigado || !meuStream) return;
   for (const pid of noAudio) if (!chamadas.has(pid) && peer.id < pid) registrarChamada(peer.call(pid, meuStream));
 }
+
+// faixa com o vídeo (ou a inicial do nome) de cada pessoa na chamada
+const tiles = new Map();
+function renderGaleria() {
+  const gal = $('galeria');
+  if (!gal) return;
+  const itens = [];
+  if (audioLigado && S && peer?.id) {
+    const eu = S.jogadores.find((j) => j.id === meuId);
+    itens.push({ jid: meuId, pid: peer.id, nome: (eu?.nome || 'Você') + ' (você)', video: cameraLigada, mudo, stream: camTrack ? new MediaStream([camTrack]) : null, local: true });
+    for (const [pid, reg] of chamadas) {
+      const j = S.jogadores.find((x) => x.peerId === pid);
+      if (j && reg.stream) itens.push({ jid: j.id, pid, nome: j.nome, video: j.video, mudo: j.mudo, stream: reg.stream });
+    }
+  }
+  gal.classList.toggle('hidden', !itens.length);
+  const vivos = new Set(itens.map((i) => i.pid));
+  for (const [pid, t] of tiles) if (!vivos.has(pid)) { t.querySelector('video').srcObject = null; t.remove(); tiles.delete(pid); }
+  for (const it of itens) {
+    let t = tiles.get(it.pid);
+    if (!t) {
+      t = document.createElement('div'); t.className = 'tile'; t.dataset.pid = it.pid;
+      t.innerHTML = '<video autoplay playsinline muted></video><div class="avatar"></div><div class="nomeTile"></div>';
+      tiles.set(it.pid, t);
+    }
+    gal.appendChild(t);
+    const v = t.querySelector('video');
+    if (it.local) v.classList.add('espelho');
+    if (it.stream && v.srcObject?.getVideoTracks()[0] !== it.stream.getVideoTracks()[0]) { v.srcObject = it.stream; v.play().catch(() => {}); }
+    t.classList.toggle('semVideo', !it.video);
+    t.classList.toggle('vez', S.fase === 'jogando' && it.jid === S.vezId);
+    t.querySelector('.avatar').textContent = (it.nome || '?').trim()[0].toUpperCase();
+    t.querySelector('.nomeTile').textContent = `${it.mudo ? '🔇 ' : ''}${it.nome}`;
+  }
+}
+
 function renderBarra() {
   const n = S ? S.jogadores.filter((j) => j.audio && j.online).length : 0;
   const html = !audioLigado
-    ? `<button class="btn" data-a="entrar">🎙️ Entrar no áudio</button>${n ? `<span class="muted">🎧 ${n} no áudio</span>` : ''}`
+    ? `<button class="btn" data-a="entrar">🎙️ Entrar na chamada</button><button class="btn2" data-a="camera">📷 Entrar com câmera</button>${n ? `<span class="muted">🎧 ${n} na chamada</span>` : ''}`
     : `<button class="btn2 ${mudo ? '' : 'ligado'}" data-a="mudo">${mudo ? '🔇 Microfone desligado' : '🎙️ Microfone ligado'}</button>
-       <button class="btn2" data-a="sair">📴 Sair do áudio</button><span class="muted">🎧 ${n} no áudio</span>`;
+       <button class="btn2 ${cameraLigada ? 'ligado' : ''}" data-a="camera">${cameraLigada ? '📷 Câmera ligada' : '📷 Câmera desligada'}</button>
+       <button class="btn2" data-a="sair">📴 Sair</button><span class="muted">🎧 ${n} na chamada</span>`;
   document.querySelectorAll('.barraAudio').forEach((b) => {
     if (b.dataset.html === html) return;
     b.dataset.html = html; b.innerHTML = html;
-    b.querySelectorAll('button').forEach((bt) => (bt.onclick = { entrar: entrarAudio, mudo: alternarMudo, sair: sairAudio }[bt.dataset.a]));
+    b.querySelectorAll('button').forEach((bt) => (bt.onclick = { entrar: () => entrarAudio(false), mudo: alternarMudo, sair: sairAudio, camera: alternarCamera }[bt.dataset.a]));
   });
 }
 
