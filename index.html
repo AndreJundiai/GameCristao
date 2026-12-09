@@ -33,7 +33,8 @@
   .chip.vez { background:var(--acc); color:#2a1d00; font-weight:700; }
   .chip.off { opacity:.4; }
   .cats { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:8px; }
-  .cats label { background:#1f1838; padding:.6em; border-radius:12px; display:flex; gap:.5em; align-items:center; cursor:pointer; }
+  .cats label { background:#1f1838; padding:.6em; border-radius:12px; display:flex; gap:.5em; align-items:center; justify-content:flex-start; text-align:left; cursor:pointer; }
+  .cats input { width:auto; flex:none; }
 
   /* jogo */
   .jogo { display:grid; grid-template-columns: 1fr 320px; gap:16px; }
@@ -56,6 +57,7 @@
   .ops button { background:#efe7d6; color:#2b2140; text-align:left; }
   .ops button.certa { background:var(--ok); color:#fff; }
   .ops button.errada { background:var(--bad); color:#fff; }
+  .carta.sem-anim { animation:none; }
   .ref { font-size:.9rem; color:#6d5f8a; font-style:italic; }
   .acoes { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
   .reacoes button { background:#3b3163; padding:.4em .6em; font-size:1.3rem; }
@@ -75,11 +77,44 @@
   .ranking { list-style:none; padding:0; font-size:1.2rem; width:min(420px,100%); }
   .ranking li { display:flex; justify-content:space-between; padding:.6em 1em; background:#1f1838; border-radius:12px; margin:6px 0; }
   .muted { color:var(--muted); }
-  .regras { font-size:.9rem; color:var(--muted); line-height:1.5; }
+  .regras { font-size:.95rem; line-height:1.5; }
+  .regras summary { cursor:pointer; font-weight:700; color:var(--acc); }
+  .passos { padding-left:1.3em; } .passos li { margin:.3em 0; }
+  .tipos { display:grid; gap:4px; font-size:.88rem; background:#1f1838; border-radius:12px; padding:10px; }
+  .modal { position:fixed; inset:0; background:#000a; z-index:60; display:flex; align-items:center; justify-content:center; padding:16px; }
+  .mini { padding:.3em .7em; font-size:.85rem; margin-left:8px; }
+  .config { display:grid; gap:10px; }
+  .presets { display:flex; flex-wrap:wrap; gap:8px; } .presets button { padding:.5em .8em; font-size:.9rem; }
+  .opcoes { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px; }
+  .opcoes label { display:grid; gap:4px; font-size:.9rem; color:var(--muted); }
+  select { width:100%; min-width:0; font:inherit; padding:.55em; border-radius:10px; border:2px solid #4a3f7a; background:#140f26; color:var(--txt); }
+  .vezde { font-size:1.5rem; font-weight:800; }
+  .instrucao { background:#1f1838; border-left:4px solid var(--acc); border-radius:10px; padding:.7em 1em; max-width:460px; text-align:left; font-size:1rem; }
+  .instrucao.minha { border-color:var(--ok); background:#173326; }
+  .timer { font-size:1.6rem; font-weight:800; font-variant-numeric:tabular-nums; }
+  .timer.fim { color:var(--bad); animation: pisca .6s infinite alternate; }
+  @keyframes pisca { to { opacity:.3; } }
+  .grande { font-size:1.3rem; padding:.9em 2em; }
+  .baralho.unico { aspect-ratio:auto; width:min(280px,80%); padding:40px 10px; background:linear-gradient(135deg,#f2b632,#e8743b); font-size:1.3rem; }
+  .secreta { font-size:1rem; color:#6d5f8a; }
 </style>
 </head>
 <body>
 <div id="erro" class="erro hidden"></div>
+<div id="modalRegras" class="modal hidden"><div class="painel regras" style="max-width:560px"><h3 style="margin-top:0">❓ Como jogar</h3><ol class="passos">
+          <li><b>Na sua vez</b>, clique em <b>🎴 Tirar carta</b>.</li>
+          <li><b>Faça o que a carta pede</b>: responda em voz alta (numa chamada de vídeo) ou no chat, cumpra o desafio, faça a mímica…</li>
+          <li><b>Os outros dão 🙏 Amém</b> se gostaram (+1 ponto cada).</li>
+          <li>Clique em <b>✅ Terminei</b> e a vez passa para o próximo.</li>
+        </ol>
+        <div class="tipos">
+          <span>🔥🤝💎😄 <b>Perguntas</b> — responda com sinceridade</span>
+          <span>⚡ <b>Desafio</b> — cumpra na hora</span>
+          <span>👥 <b>Dupla</b> — você e um jogador sorteado (os dois ganham os améns)</span>
+          <span>🎭 <b>Mímica</b> — só você vê a palavra; os outros adivinham no chat (+2 para quem acertar e +2 para você)</span>
+          <span>📖 <b>Quiz</b> — acertou, +2</span>
+        </div>
+        <p class="muted">Os pontos são só uma brincadeira — o prêmio é a conversa! 😉</p><button class="btn" id="bFecharRegras">Entendi!</button></div></div>
 <div class="wrap">
 
   <!-- INÍCIO -->
@@ -91,11 +126,20 @@
       <button class="btn" id="bCriar">Criar nova sala</button>
       <div class="ou">— ou entre numa sala —</div>
       <div class="row"><input id="codigoEntrar" maxlength="5" placeholder="CÓDIGO" style="text-transform:uppercase"><button class="btn2" id="bEntrar">Entrar</button></div>
-      <details class="regras"><summary>Como jogar</summary>
-        <p>Na sua vez, escolha um baralho e tire uma carta. Responda com sinceridade (por voz numa chamada de vídeo, ou escrevendo no chat).</p>
-        <p>Os outros jogadores podem dar <b>🙏 Amém</b> à sua resposta (+1 ponto cada). No <b>Quiz Bíblico</b>, acertar vale +2.</p>
-        <p>Cartas "Todos" são respondidas por todos; "Desafio" é algo para fazer na hora. Os pontos são só uma brincadeira — o prêmio é a conversa! 😉</p>
-      </details>
+      <details class="regras"><summary>❓ Como jogar</summary><ol class="passos">
+          <li><b>Na sua vez</b>, clique em <b>🎴 Tirar carta</b>.</li>
+          <li><b>Faça o que a carta pede</b>: responda em voz alta (numa chamada de vídeo) ou no chat, cumpra o desafio, faça a mímica…</li>
+          <li><b>Os outros dão 🙏 Amém</b> se gostaram (+1 ponto cada).</li>
+          <li>Clique em <b>✅ Terminei</b> e a vez passa para o próximo.</li>
+        </ol>
+        <div class="tipos">
+          <span>🔥🤝💎😄 <b>Perguntas</b> — responda com sinceridade</span>
+          <span>⚡ <b>Desafio</b> — cumpra na hora</span>
+          <span>👥 <b>Dupla</b> — você e um jogador sorteado (os dois ganham os améns)</span>
+          <span>🎭 <b>Mímica</b> — só você vê a palavra; os outros adivinham no chat (+2 para quem acertar e +2 para você)</span>
+          <span>📖 <b>Quiz</b> — acertou, +2</span>
+        </div>
+        <p class="muted">Os pontos são só uma brincadeira — o prêmio é a conversa! 😉</p></details>
     </div>
   </section>
 
@@ -109,11 +153,23 @@
         <div class="row" style="justify-content:center"><button class="btn2" id="bCopiar">📋 Copiar link de convite</button></div>
       </div>
       <div><b>Jogadores</b><div class="jogs" id="lJogs"></div></div>
-      <div id="lConfig">
-        <b>Baralhos</b>
+      <div id="lConfig" class="config">
+        <b>Estilo de jogo</b>
+        <div class="presets">
+          <button class="btn2" data-p="tudo">🎉 Tudo misturado</button>
+          <button class="btn2" data-p="conversa">💬 Só conversa</button>
+          <button class="btn2" data-p="desafios">⚡ Muitos desafios</button>
+          <button class="btn2" data-p="familia">👨‍👩‍👧 Família / leve</button>
+          <button class="btn2" data-p="quiz">📖 Quiz & mímica</button>
+        </div>
+        <b>Baralhos usados</b>
         <div class="cats" id="lCats"></div>
-        <div class="row" style="margin-top:12px"><span>Rodadas (cada um joga):</span>
-          <input id="lRodadas" type="number" min="1" max="10" value="3" style="width:90px"></div>
+        <div class="opcoes">
+          <label>Rodadas (cada um joga)<select id="lRodadas"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option><option>10</option></select></label>
+          <label>Como tirar a carta<select id="lModo"><option value="sorteio">🎴 Sorteio (mais simples)</option><option value="escolher">🃏 Jogador escolhe o baralho</option></select></label>
+          <label>Tempo por vez<select id="lTempo"><option value="0">Sem cronômetro</option><option value="30">30 segundos</option><option value="60">1 minuto</option><option value="90">1 min e meio</option><option value="120">2 minutos</option></select></label>
+          <label>Trocar carta (por jogador)<select id="lPulos"><option value="0">Não pode trocar</option><option value="1">1 vez</option><option value="2">2 vezes</option><option value="3">3 vezes</option></select></label>
+        </div>
       </div>
       <div class="row" style="justify-content:center">
         <button class="btn" id="bIniciar">Começar o jogo ▶</button>
@@ -127,7 +183,7 @@
   <section id="telaJogo" class="hidden">
     <div class="topo">
       <h2 style="margin:.3em 0">💛 Coração Aberto</h2>
-      <div class="muted"><span id="gRodada"></span> · Sala <b id="gCodigo"></b></div>
+      <div class="muted"><span id="gRodada"></span> · Sala <b id="gCodigo"></b> <button class="btn2 mini" id="bRegras">❓ Regras</button></div>
     </div>
     <div class="jogs" id="gJogs"></div>
     <div class="jogo">
@@ -168,7 +224,7 @@ function novoCodigo() { const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Arr
 function receber(m) {
   if (m.t === 'erro') { erro(m.msg); if (m.fatal && !meuId) encerrar(); }
   else if (m.t === 'entrou') { meuId = m.id; localStorage.setItem('ca_tok_' + m.sala, m.token); history.replaceState(null, '', linkSala(m.sala)); }
-  else if (m.t === 'estado') { S = m.s; render(); }
+  else if (m.t === 'estado') { S = m.s; S.off = Date.now() - S.agora; render(); }
   else if (m.t === 'reacao') flutuar(m.e, m.nome);
 }
 function mandar(m) {
@@ -247,13 +303,23 @@ $('bCopiar').onclick = () => {
   navigator.clipboard?.writeText(link).then(() => erro('Link copiado! Envie para os amigos.'), () => prompt('Copie o link:', link));
 };
 $('bIniciar').onclick = () => mandar({ t: 'iniciar' });
-$('lRodadas').onchange = enviarConfig;
-function enviarConfig() {
-  const cats = [...document.querySelectorAll('#lCats input:checked')].map((i) => i.value);
+const PRESETS = {
+  tudo: null,
+  conversa: ['fe', 'rel', 'id', 'leve'],
+  desafios: ['desafio', 'dupla', 'mimica', 'leve'],
+  familia: ['leve', 'rel', 'mimica', 'biblia'],
+  quiz: ['biblia', 'mimica'],
+};
+for (const id of ['lRodadas', 'lModo', 'lTempo', 'lPulos']) $(id).onchange = () => enviarConfig();
+document.querySelectorAll('.presets button').forEach((b) => (b.onclick = () => enviarConfig(PRESETS[b.dataset.p] || Object.keys(S.categorias))));
+function enviarConfig(catsForcadas) {
+  const cats = Array.isArray(catsForcadas) ? catsForcadas : [...document.querySelectorAll('#lCats input:checked')].map((i) => i.value);
   if (!cats.length) { erro('Escolha pelo menos um baralho.'); return render(); }
-  mandar({ t: 'config', rodadas: $('lRodadas').value, cats });
+  mandar({ t: 'config', rodadas: $('lRodadas').value, modo: $('lModo').value, tempo: $('lTempo').value, pulos: $('lPulos').value, cats });
 }
 $('fChat').onsubmit = (e) => { e.preventDefault(); const t = $('chatTxt').value.trim(); if (t) mandar({ t: 'chat', texto: t }); $('chatTxt').value = ''; };
+$('bRegras').onclick = () => $('modalRegras').classList.remove('hidden');
+$('bFecharRegras').onclick = () => $('modalRegras').classList.add('hidden');
 
 function tela(id) { for (const t of ['telaInicio', 'telaLobby', 'telaJogo']) $(t).classList.toggle('hidden', t !== id); }
 function chips(alvo) {
@@ -269,9 +335,10 @@ function render() {
     chips('lJogs');
     $('lCats').innerHTML = Object.entries(S.categorias).map(([k, c]) =>
       `<label><input type="checkbox" value="${k}" ${S.cats.includes(k) ? 'checked' : ''} ${souHost ? '' : 'disabled'}> ${c.icone} ${esc(c.nome)}</label>`).join('');
-    document.querySelectorAll('#lCats input').forEach((i) => (i.onchange = enviarConfig));
-    if (document.activeElement !== $('lRodadas')) $('lRodadas').value = S.rodadas;
-    $('lRodadas').disabled = !souHost;
+    document.querySelectorAll('#lCats input').forEach((i) => (i.onchange = () => enviarConfig()));
+    const vals = { lRodadas: S.rodadas, lModo: S.modo, lTempo: S.tempo, lPulos: S.pulosMax };
+    for (const [id, v] of Object.entries(vals)) { $(id).value = String(v); $(id).disabled = !souHost; }
+    document.querySelectorAll('.presets button').forEach((b) => (b.disabled = !souHost));
     $('bIniciar').classList.toggle('hidden', !souHost);
     $('bIniciar').disabled = S.jogadores.length < 2;
     $('bIniciar').title = S.jogadores.length < 2 ? 'Precisa de pelo menos 2 jogadores' : '';
@@ -288,9 +355,12 @@ function render() {
   const box = $('msgs'); const noFim = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   box.innerHTML = S.chat.map((m) => m.nome ? `<div class="msg"><b>${esc(m.nome)}:</b> ${esc(m.texto)}</div>` : `<div class="msg sis">${esc(m.texto)}</div>`).join('');
   if (noFim) box.scrollTop = box.scrollHeight;
+  const adivinhando = S.carta?.t === 'mimica' && !S.carta.revelada && S.vezId !== meuId;
+  $('chatTxt').placeholder = adivinhando ? '🎭 Escreva seu palpite da mímica…' : 'Escreva sua resposta…';
   renderMesa(souHost);
 }
 
+let ultimaCarta = '';
 function renderMesa(souHost) {
   const mesa = $('mesa');
   if (S.fase === 'fim') {
@@ -304,19 +374,59 @@ function renderMesa(souHost) {
     return;
   }
   const vez = S.jogadores.find((j) => j.id === S.vezId);
+  const nomeVez = esc(vez?.nome || '');
   const minhaVez = S.vezId === meuId;
+  const eu = S.jogadores.find((j) => j.id === meuId);
   const c = S.carta;
+  const cabecalho = `<div class="vezde">${minhaVez ? '✨ Sua vez!' : `🎯 Vez de ${nomeVez}`}</div>`;
+
   if (!c) {
-    mesa.innerHTML = `<div class="aviso">${minhaVez ? '✨ Sua vez! Escolha um baralho:' : `Vez de <b>${esc(vez?.nome || '')}</b> escolher uma carta…`}</div>
-      <div class="baralhos">${S.cats.map((k) => { const d = S.categorias[k];
-        return `<button class="baralho" data-cat="${k}" style="background:${d.cor}" ${minhaVez ? '' : 'disabled'}><span class="ic">${d.icone}</span>${esc(d.nome)}</button>`; }).join('')}</div>
-      ${souHost && !minhaVez ? '<button class="btn2" id="bPular">Pular vez</button>' : ''}`;
+    ultimaCarta = '';
+    const instr = minhaVez
+      ? `<div class="instrucao minha">${S.modo === 'sorteio' ? 'Clique no baralho para tirar uma carta surpresa!' : 'Escolha de qual baralho quer tirar uma carta.'}</div>`
+      : `<div class="instrucao">Espere ${nomeVez} tirar uma carta…</div>`;
+    const baralhos = S.modo === 'sorteio'
+      ? `<button class="baralho unico" data-cat="" ${minhaVez ? '' : 'disabled'}><span class="ic">🎴</span>Tirar carta</button>`
+      : `<div class="baralhos">${S.cats.map((k) => { const d = S.categorias[k];
+          return `<button class="baralho" data-cat="${k}" style="background:${d.cor}" ${minhaVez ? '' : 'disabled'}><span class="ic">${d.icone}</span>${esc(d.nome)}</button>`; }).join('')}</div>`;
+    mesa.innerHTML = `${cabecalho}${instr}${baralhos}${souHost && !minhaVez ? '<button class="btn2" id="bPular">Pular a vez de ' + nomeVez + '</button>' : ''}`;
     mesa.querySelectorAll('.baralho').forEach((b) => (b.onclick = () => mandar({ t: 'tirar', cat: b.dataset.cat })));
     if ($('bPular')) $('bPular').onclick = () => mandar({ t: 'proximo' });
     return;
   }
+
   const d = S.categorias[c.cat];
-  const tags = { q: `Pergunta para ${esc(vez?.nome || '')}`, todos: 'Todos respondem', desafio: `Desafio para ${esc(vez?.nome || '')}`, quiz: `Quiz para ${esc(vez?.nome || '')}` };
+  const par = S.jogadores.find((j) => j.id === c.parceiroId);
+  const souPar = c.parceiroId === meuId;
+  const mimicaAberta = c.t === 'mimica' && !c.revelada;
+  const tags = { q: `Pergunta para ${nomeVez}`, todos: 'Todos respondem', desafio: `Desafio para ${nomeVez}`, quiz: `Quiz para ${nomeVez}`,
+    dupla: `Dupla: ${nomeVez} + ${esc(par?.nome || '')}`, mimica: `Mímica de ${nomeVez}` };
+
+  // o que cada um deve fazer agora
+  let instr;
+  if (minhaVez) {
+    instr = {
+      q: 'Responda em voz alta ou escreva no chat. Quando terminar, clique em <b>✅ Terminei</b>.',
+      todos: 'Responda você primeiro; depois cada um responde (voz ou chat). Quando todos terminarem, clique em <b>✅ Terminei</b>.',
+      desafio: 'Cumpra o desafio agora! Os outros dão 🙏 Amém se você cumpriu. Depois clique em <b>✅ Terminei</b>.',
+      dupla: `Faça o desafio junto com <b>${esc(par?.nome || '')}</b>. Os améns valem ponto para os dois!`,
+      mimica: c.revelada ? 'Mímica encerrada! Clique em <b>✅ Terminei</b>.' : 'Faça a mímica <b>SEM FALAR</b>! Os outros escrevem palpites no chat — o jogo detecta o acerto sozinho. Se ninguém acertar, clique em <b>🏳️ Ninguém acertou</b>.',
+      quiz: c.escolha == null ? 'Escolha a resposta certa! Acertou, ganha +2.' : 'Clique em <b>✅ Terminei</b> para passar a vez.',
+    }[c.t];
+  } else {
+    instr = {
+      q: `Ouça a resposta de ${nomeVez}. Se tocou seu coração, dê um 🙏 Amém!`,
+      todos: `Todos respondem! Fale ou escreva no chat. E dê um 🙏 Amém para ${nomeVez}.`,
+      desafio: `${nomeVez} vai cumprir o desafio. Cumpriu? Dê um 🙏 Amém!`,
+      dupla: souPar ? `<b>Você foi sorteado(a)</b> para fazer este desafio com ${nomeVez}! 🙌` : `Torça pela dupla e dê um 🙏 Amém se cumprirem!`,
+      mimica: c.revelada ? 'Mímica encerrada!' : `🎭 Adivinhe a mímica de ${nomeVez}! Escreva o palpite no chat ⬇️ (+2 se acertar)`,
+      quiz: c.escolha == null ? `${nomeVez} está respondendo o quiz…` : `Resposta dada! Dê um 🙏 Amém se quiser.`,
+    }[c.t];
+  }
+
+  let corpo = esc(c.x ?? '');
+  if (c.t === 'mimica' && c.x == null) corpo = '🤫 Carta secreta!<br><span class="secreta">Só quem está fazendo a mímica vê.</span>';
+  else if (c.t === 'mimica' && minhaVez && !c.revelada) corpo = `<span class="secreta">Faça a mímica de:</span><br>${esc(c.x)}`;
   let ops = '';
   if (c.t === 'quiz') {
     ops = `<div class="ops">${c.o.map((o, i) => {
@@ -324,22 +434,48 @@ function renderMesa(souHost) {
       return `<button class="${cl}" data-i="${i}" ${minhaVez && c.escolha == null ? '' : 'disabled'}>${'ABCD'[i]}) ${esc(o)}</button>`; }).join('')}</div>
       ${c.r ? `<div class="ref">📖 ${esc(c.r)}</div>` : ''}`;
   }
+
   const jaDei = S.amens.includes(meuId);
-  const podeProx = (minhaVez && (c.t !== 'quiz' || c.escolha != null)) || souHost;
-  mesa.innerHTML = `<div class="carta" style="--cor:${d.cor}">
+  const podeAmem = !minhaVez && !souPar && !mimicaAberta;
+  const podeProx = minhaVez ? (c.t !== 'quiz' || c.escolha != null) && !mimicaAberta : souHost;
+  const podeTrocar = minhaVez && eu?.pulos > 0 && c.escolha == null && !c.revelada;
+  const chave = c.cat + c.inicio;
+  const nova = chave !== ultimaCarta; ultimaCarta = chave;
+
+  mesa.innerHTML = `${cabecalho}
+    <div class="carta ${nova ? '' : 'sem-anim'}" style="--cor:${d.cor}">
       <div class="cab"><span>${d.icone} ${esc(d.nome)}</span><span class="tag">${tags[c.t]}</span></div>
-      <div class="txt">${esc(c.x)}</div>${ops}</div>
+      <div class="txt">${corpo}</div>${ops}</div>
+    ${S.tempo ? '<div class="timer" id="timer"></div>' : ''}
+    <div class="instrucao ${minhaVez || souPar ? 'minha' : ''}">${instr}</div>
     <div class="muted">🙏 ${S.amens.length} ${S.amens.length === 1 ? 'amém' : 'améns'}</div>
     <div class="acoes">
-      ${!minhaVez ? `<button class="btn" id="bAmem" ${jaDei ? 'disabled' : ''}>🙏 ${jaDei ? 'Amém dado' : `Amém para ${esc(vez?.nome || '')}`}</button>` : ''}
-      ${podeProx ? `<button class="btn2" id="bProx">${minhaVez ? 'Terminei ➜ próxima vez' : 'Passar vez ➜'}</button>` : ''}
+      ${podeAmem ? `<button class="btn grande" id="bAmem" ${jaDei ? 'disabled' : ''}>🙏 ${jaDei ? 'Amém dado!' : `Amém para ${nomeVez}`}</button>` : ''}
+      ${minhaVez && mimicaAberta ? '<button class="btn2" id="bDesistir">🏳️ Ninguém acertou</button>' : ''}
+      ${podeTrocar ? `<button class="btn2" id="bTrocar">🔄 Trocar carta (${eu.pulos})</button>` : ''}
+      ${podeProx ? `<button class="${minhaVez ? 'btn grande' : 'btn2'}" id="bProx">${minhaVez ? '✅ Terminei' : `Passar a vez de ${nomeVez} ➜`}</button>` : ''}
     </div>
     <div class="acoes reacoes">${['❤️', '😂', '😮', '🙌', '🔥', '😢'].map((e) => `<button data-e="${e}">${e}</button>`).join('')}</div>`;
   mesa.querySelectorAll('.ops button').forEach((b) => (b.onclick = () => mandar({ t: 'responder', i: +b.dataset.i })));
   mesa.querySelectorAll('.reacoes button').forEach((b) => (b.onclick = () => mandar({ t: 'reagir', e: b.dataset.e })));
   if ($('bAmem')) $('bAmem').onclick = () => mandar({ t: 'amem' });
   if ($('bProx')) $('bProx').onclick = () => mandar({ t: 'proximo' });
+  if ($('bTrocar')) $('bTrocar').onclick = () => mandar({ t: 'trocar' });
+  if ($('bDesistir')) $('bDesistir').onclick = () => mandar({ t: 'desistir' });
+  if (!minhaVez && mimicaAberta && document.activeElement?.tagName !== 'INPUT') $('chatTxt').focus({ preventScroll: true });
+  tick();
 }
+
+// cronômetro
+function tick() {
+  const el = $('timer');
+  if (!el || !S?.carta || !S.tempo) return;
+  const passou = (Date.now() - S.off - S.carta.inicio) / 1000;
+  const resta = Math.max(0, Math.ceil(S.tempo - passou));
+  el.textContent = resta > 0 ? `⏱️ ${Math.floor(resta / 60)}:${String(resta % 60).padStart(2, '0')}` : '⏰ Tempo esgotado!';
+  el.classList.toggle('fim', resta <= 5);
+}
+setInterval(tick, 250);
 
 function flutuar(e, nome) {
   const el = document.createElement('div');
