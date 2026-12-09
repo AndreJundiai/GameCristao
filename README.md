@@ -21,6 +21,9 @@ Jogo de cartas com perguntas para conversas profundas sobre fé, relacionamentos
 
 Para adicionar cartas, edite `cartas.js` ou `cartas-extras.js`.
 
+## Áudio
+Clique em **🎙️ Entrar no áudio** (na sala de espera ou durante o jogo) para conversar por voz com todos. O navegador vai pedir permissão para usar o microfone. Funciona melhor com até 8 pessoas no áudio.
+
 ## Jogar sem internet
 Na tela inicial, clique em **🖨️ Imprimir as cartas** (`imprimir.html`): escolha os baralhos e imprima em A4 (9 cartas por folha, com folha de regras e versos opcionais).
 

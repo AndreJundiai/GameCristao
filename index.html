@@ -32,6 +32,10 @@
   .chip { background:#3b3163; border-radius:999px; padding:.35em .9em; display:flex; gap:.4em; align-items:center; }
   .chip.vez { background:var(--acc); color:#2a1d00; font-weight:700; }
   .chip.off { opacity:.4; }
+  .chip.falando { box-shadow:0 0 0 3px var(--ok); }
+  .barraAudio { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .barraAudio button { padding:.5em .9em; font-size:.95rem; }
+  .barraAudio .ligado { background:var(--ok); color:#fff; }
   .cats { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:8px; }
   .cats label { background:#1f1838; padding:.6em; border-radius:12px; display:flex; gap:.5em; align-items:center; justify-content:flex-start; text-align:left; cursor:pointer; }
   .cats input { width:auto; flex:none; }
@@ -104,7 +108,7 @@
 <div id="erro" class="erro hidden"></div>
 <div id="modalRegras" class="modal hidden"><div class="painel regras" style="max-width:560px"><h3 style="margin-top:0">❓ Como jogar</h3><ol class="passos">
           <li><b>Na sua vez</b>, clique em <b>🎴 Tirar carta</b>.</li>
-          <li><b>Faça o que a carta pede</b>: responda em voz alta (numa chamada de vídeo) ou no chat, cumpra o desafio, faça a mímica…</li>
+          <li><b>Faça o que a carta pede</b>: responda em voz alta (clique em <b>🎙️ Entrar no áudio</b> para todos se ouvirem) ou no chat, cumpra o desafio, faça a mímica…</li>
           <li><b>Os outros dão 🙏 Amém</b> se gostaram (+1 ponto cada).</li>
           <li>Clique em <b>✅ Terminei</b> e a vez passa para o próximo.</li>
         </ol>
@@ -130,7 +134,7 @@
       <a class="btn2 imprimir" href="imprimir.html">🖨️ Imprimir as cartas para jogar sem internet</a>
       <details class="regras"><summary>❓ Como jogar</summary><ol class="passos">
           <li><b>Na sua vez</b>, clique em <b>🎴 Tirar carta</b>.</li>
-          <li><b>Faça o que a carta pede</b>: responda em voz alta (numa chamada de vídeo) ou no chat, cumpra o desafio, faça a mímica…</li>
+          <li><b>Faça o que a carta pede</b>: responda em voz alta (clique em <b>🎙️ Entrar no áudio</b> para todos se ouvirem) ou no chat, cumpra o desafio, faça a mímica…</li>
           <li><b>Os outros dão 🙏 Amém</b> se gostaram (+1 ponto cada).</li>
           <li>Clique em <b>✅ Terminei</b> e a vez passa para o próximo.</li>
         </ol>
@@ -155,6 +159,7 @@
         <div class="row" style="justify-content:center"><button class="btn2" id="bCopiar">📋 Copiar link de convite</button></div>
       </div>
       <div><b>Jogadores</b><div class="jogs" id="lJogs"></div></div>
+      <div class="barraAudio"></div>
       <div id="lConfig" class="config">
         <b>Estilo de jogo</b>
         <div class="presets">
@@ -187,7 +192,7 @@
       <h2 style="margin:.3em 0">💛 Coração Aberto</h2>
       <div class="muted"><span id="gRodada"></span> · Sala <b id="gCodigo"></b> <button class="btn2 mini" id="bRegras">❓ Regras</button></div>
     </div>
-    <div class="jogs" id="gJogs"></div>
+    <div class="row" style="flex-wrap:wrap;justify-content:space-between"><div class="jogs" id="gJogs"></div><div class="barraAudio"></div></div>
     <div class="jogo">
       <div class="painel mesa" id="mesa"></div>
       <div class="lado">
@@ -226,15 +231,15 @@ function novoCodigo() { const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Arr
 
 function receber(m) {
   if (m.t === 'erro') { erro(m.msg); if (m.fatal && !meuId) encerrar(); }
-  else if (m.t === 'entrou') { meuId = m.id; localStorage.setItem('ca_tok_' + m.sala, m.token); history.replaceState(null, '', linkSala(m.sala)); }
-  else if (m.t === 'estado') { S = m.s; S.off = Date.now() - S.agora; render(); }
+  else if (m.t === 'entrou') { setTimeout(reanunciarAudio, 300); meuId = m.id; localStorage.setItem('ca_tok_' + m.sala, m.token); history.replaceState(null, '', linkSala(m.sala)); }
+  else if (m.t === 'estado') { S = m.s; S.off = Date.now() - S.agora; render(); sincronizarAudio(); }
   else if (m.t === 'reacao') flutuar(m.e, m.nome);
 }
 function mandar(m) {
   if (souAnfitriao && sala) sala.tratar('local', m);
   else if (conn && conn.open) conn.send(m);
 }
-function encerrar() { const p = peer; peer = conn = sala = null; souAnfitriao = false; conexoes.clear(); try { p && p.destroy(); } catch (e) {} }
+function encerrar() { fecharChamadas(); const p = peer; peer = conn = sala = null; souAnfitriao = false; conexoes.clear(); try { p && p.destroy(); } catch (e) {} }
 
 // ANFITRIÃO: o navegador de quem cria a sala guarda o jogo e repassa para todos
 function criarSala(nome, codigo, salvo) {
@@ -248,7 +253,7 @@ function criarSala(nome, codigo, salvo) {
     sala = new Sala(codigo, CATEGORIAS,
       (cid, msg) => (cid === 'local' ? receber(msg) : conexoes.get(cid)?.send(msg)),
       (d) => localStorage.setItem('ca_host_' + codigo, JSON.stringify(d)), salvo);
-    sala.tratar('local', { t: 'entrar', nome, token: localStorage.getItem('ca_tok_' + codigo), anfitriao: true });
+    sala.tratar('local', { t: 'entrar', nome, token: localStorage.getItem('ca_tok_' + codigo), anfitriao: true, peerId: meuPeer.id });
   });
   meuPeer.on('connection', (c) => {
     c.on('open', () => conexoes.set(c.connectionId, c));
@@ -257,6 +262,7 @@ function criarSala(nome, codigo, salvo) {
     c.on('error', () => {});
   });
   meuPeer.on('disconnected', () => { if (peer === meuPeer) setTimeout(() => { try { meuPeer.reconnect(); } catch (e) {} }, 2000); });
+  meuPeer.on('call', receberChamada);
   meuPeer.on('error', (e) => {
     if (peer !== meuPeer) return;
     if (e.type === 'unavailable-id') {
@@ -272,9 +278,10 @@ function entrarSala(nome, codigo) {
   encerrar();
   const meuPeer = peer = new Peer(undefined, OPC_PEER);
   const reconectar = () => { if (peer === meuPeer && tentativas++ < 20) setTimeout(() => entrarSala(nome, codigo), 3000); };
+  meuPeer.on('call', receberChamada);
   meuPeer.on('open', () => {
     const c = conn = meuPeer.connect(PREFIXO + codigo, { reliable: true });
-    c.on('open', () => { tentativas = 0; c.send({ t: 'entrar', nome, token: localStorage.getItem('ca_tok_' + codigo) }); });
+    c.on('open', () => { tentativas = 0; c.send({ t: 'entrar', nome, token: localStorage.getItem('ca_tok_' + codigo), peerId: meuPeer.id }); });
     c.on('data', receber);
     c.on('close', () => { if (peer !== meuPeer || !meuId) return; meuId = null; erro('Conexão com o anfitrião perdida. Tentando voltar…'); reconectar(); });
   });
@@ -327,7 +334,7 @@ $('bFecharRegras').onclick = () => $('modalRegras').classList.add('hidden');
 function tela(id) { for (const t of ['telaInicio', 'telaLobby', 'telaJogo']) $(t).classList.toggle('hidden', t !== id); }
 function chips(alvo) {
   $(alvo).innerHTML = S.jogadores.map((j) =>
-    `<span class="chip ${S.fase === 'jogando' && j.id === S.vezId ? 'vez' : ''} ${j.online ? '' : 'off'}">${j.id === S.hostId ? '👑' : '🙂'} ${esc(j.nome)}${j.id === meuId ? ' (você)' : ''}</span>`).join('');
+    `<span class="chip ${S.fase === 'jogando' && j.id === S.vezId ? 'vez' : ''} ${j.online ? '' : 'off'}" data-jid="${j.id}">${j.id === S.hostId ? '👑' : '🙂'} ${esc(j.nome)}${j.id === meuId ? ' (você)' : ''}${j.audio ? (j.mudo ? ' 🔇' : ' 🎙️') : ''}</span>`).join('');
 }
 
 function render() {
@@ -479,6 +486,111 @@ function tick() {
   el.classList.toggle('fim', resta <= 5);
 }
 setInterval(tick, 250);
+
+// ---------- ÁUDIO: chamada de voz entre os jogadores (direto entre os aparelhos) ----------
+let audioLigado = false, mudo = false, somenteOuvir = false, meuStream = null, ctxAudio = null;
+const chamadas = new Map();   // peerId remoto -> { call, el }
+const falando = new Set();    // peerIds falando agora
+const niveis = new Map();     // peerId -> analisador
+
+function contexto() { ctxAudio = ctxAudio || new (window.AudioContext || window.webkitAudioContext)(); ctxAudio.resume(); return ctxAudio; }
+function streamSilencioso() {
+  const ctx = contexto(), dest = ctx.createMediaStreamDestination(), osc = ctx.createOscillator(), g = ctx.createGain();
+  g.gain.value = 0; osc.connect(g).connect(dest); osc.start(); return dest.stream;
+}
+function monitorar(chave, stream) {
+  try { const an = contexto().createAnalyser(); an.fftSize = 512; contexto().createMediaStreamSource(stream).connect(an); niveis.set(chave, an); } catch (e) {}
+}
+setInterval(() => {
+  const buf = new Uint8Array(512);
+  for (const [chave, an] of niveis) {
+    an.getByteTimeDomainData(buf);
+    let soma = 0; for (const v of buf) soma += (v - 128) * (v - 128);
+    const ativo = Math.sqrt(soma / buf.length) > 6 && !(chave === peer?.id && mudo);
+    if (ativo) falando.add(chave); else falando.delete(chave);
+  }
+  if (!S) return;
+  document.querySelectorAll('.chip[data-jid]').forEach((ch) => {
+    const j = S.jogadores.find((x) => x.id === ch.dataset.jid);
+    ch.classList.toggle('falando', !!(j && j.audio && falando.has(j.peerId)));
+  });
+}, 150);
+
+async function entrarAudio() {
+  contexto();
+  somenteOuvir = false;
+  try {
+    meuStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) {
+    meuStream = streamSilencioso(); somenteOuvir = true;
+    erro('Microfone não liberado — você vai só ouvir. Para falar, permita o microfone nas configurações do navegador.');
+  }
+  audioLigado = true; mudo = somenteOuvir;
+  aplicarMudo();
+  if (peer?.id) monitorar(peer.id, meuStream);
+  mandar({ t: 'audio', on: true, mudo });
+  renderBarra(); sincronizarAudio();
+}
+function sairAudio() {
+  fecharChamadas();
+  meuStream?.getTracks().forEach((t) => t.stop()); meuStream = null;
+  if (peer?.id) niveis.delete(peer.id);
+  audioLigado = false; mandar({ t: 'audio', on: false });
+  renderBarra();
+}
+function alternarMudo() {
+  if (somenteOuvir) return erro('Seu microfone não foi liberado. Saia e entre no áudio de novo permitindo o microfone.');
+  mudo = !mudo; aplicarMudo(); mandar({ t: 'audio', on: true, mudo }); renderBarra();
+}
+function aplicarMudo() { meuStream?.getAudioTracks().forEach((t) => (t.enabled = !mudo)); }
+function reanunciarAudio() { if (audioLigado) { if (peer?.id && meuStream) monitorar(peer.id, meuStream); mandar({ t: 'audio', on: true, mudo }); } }
+
+function registrarChamada(call) {
+  const reg = { call, el: null };
+  chamadas.set(call.peer, reg);
+  call.on('stream', (st) => {
+    if (reg.el) return;
+    const el = reg.el = document.createElement('audio');
+    el.autoplay = true; el.playsInline = true; el.srcObject = st; document.body.appendChild(el);
+    el.play().catch(() => { erro('Toque na tela para ouvir o áudio 🔊'); document.addEventListener('click', () => el.play(), { once: true }); });
+    monitorar(call.peer, st);
+  });
+  const fim = () => { if (chamadas.get(call.peer) === reg) removerChamada(call.peer); };
+  call.on('close', fim); call.on('error', fim);
+}
+function removerChamada(pid) {
+  const reg = chamadas.get(pid); if (!reg) return;
+  chamadas.delete(pid); niveis.delete(pid); falando.delete(pid);
+  try { reg.call.close(); } catch (e) {}
+  if (reg.el) { reg.el.srcObject = null; reg.el.remove(); }
+}
+function fecharChamadas() { for (const pid of [...chamadas.keys()]) removerChamada(pid); }
+function receberChamada(call) {
+  if (!audioLigado || !meuStream) return call.close();
+  if (chamadas.has(call.peer)) removerChamada(call.peer);
+  call.answer(meuStream); registrarChamada(call);
+}
+// liga para quem está no áudio e desliga de quem saiu. Para não duplicar, quem tem o ID "menor" é quem liga.
+function sincronizarAudio() {
+  renderBarra();
+  if (!S || !peer?.id) return;
+  const noAudio = new Set(S.jogadores.filter((j) => j.audio && j.online && j.peerId && j.id !== meuId).map((j) => j.peerId));
+  for (const pid of [...chamadas.keys()]) if (!audioLigado || !noAudio.has(pid)) removerChamada(pid);
+  if (!audioLigado || !meuStream) return;
+  for (const pid of noAudio) if (!chamadas.has(pid) && peer.id < pid) registrarChamada(peer.call(pid, meuStream));
+}
+function renderBarra() {
+  const n = S ? S.jogadores.filter((j) => j.audio && j.online).length : 0;
+  const html = !audioLigado
+    ? `<button class="btn" data-a="entrar">🎙️ Entrar no áudio</button>${n ? `<span class="muted">🎧 ${n} no áudio</span>` : ''}`
+    : `<button class="btn2 ${mudo ? '' : 'ligado'}" data-a="mudo">${mudo ? '🔇 Microfone desligado' : '🎙️ Microfone ligado'}</button>
+       <button class="btn2" data-a="sair">📴 Sair do áudio</button><span class="muted">🎧 ${n} no áudio</span>`;
+  document.querySelectorAll('.barraAudio').forEach((b) => {
+    if (b.dataset.html === html) return;
+    b.dataset.html = html; b.innerHTML = html;
+    b.querySelectorAll('button').forEach((bt) => (bt.onclick = { entrar: entrarAudio, mudo: alternarMudo, sair: sairAudio }[bt.dataset.a]));
+  });
+}
 
 function flutuar(e, nome) {
   const el = document.createElement('div');

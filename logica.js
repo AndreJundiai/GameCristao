@@ -20,7 +20,7 @@
       if (dadosSalvos && dadosSalvos.modo == null) Object.assign(this.d, { modo: 'sorteio', tempo: 0, pulos: 1 });
       if (dadosSalvos) {
         // sala reaberta após recarregar: espera os jogadores voltarem antes de pular vezes
-        this.d.jogadores.forEach((j) => (j.online = false));
+        this.d.jogadores.forEach((j) => { j.online = false; j.audio = false; });
         this.graca = Date.now() + 20000;
         setTimeout(() => { this.graca = 0; this.garantirVezValida(); this.atualizar(); }, 20500);
       }
@@ -32,7 +32,7 @@
       const oculta = c && c.t === 'mimica' && !c.revelada && paraId !== atualId;
       return {
         codigo: d.codigo, hostId: d.hostId, fase: d.fase,
-        jogadores: d.jogadores.map(({ id, nome, pontos, online, pulos }) => ({ id, nome, pontos, online, pulos })),
+        jogadores: d.jogadores.map(({ id, nome, pontos, online, pulos, peerId, audio, mudo }) => ({ id, nome, pontos, online, pulos, peerId, audio: !!audio, mudo: !!mudo })),
         modo: d.modo, tempo: d.tempo, pulosMax: d.pulos, agora: Date.now(),
         vez: d.vez, vezId: d.jogadores[d.vez]?.id, rodada: d.rodada, rodadas: d.rodadas, cats: d.cats,
         carta: c && { cat: c.cat, t: c.t, x: oculta ? null : c.x, o: c.o, parceiroId: c.parceiroId, inicio: c.inicio, revelada: !!c.revelada, acertouId: c.acertouId, r: c.escolha != null ? c.r : null, escolha: c.escolha, correta: c.escolha != null ? c.correta : null },
@@ -96,6 +96,7 @@
         d.jogadores.push(jog);
         this.sistema(`👋 ${jog.nome} entrou na sala.`);
       }
+      jog.peerId = limpar(msg.peerId, 100);
       if (msg.anfitriao) d.hostId = jog.id;
       else if (!d.hostId) d.hostId = jog.id;
       this.conexoes.set(jog.id, cid);
@@ -111,6 +112,7 @@
       this.conexoes.delete(id);
       const jog = d.jogadores.find((j) => j.id === id);
       if (!jog) return;
+      jog.audio = false;
       if (d.fase === 'lobby') { d.jogadores = d.jogadores.filter((j) => j !== jog); d.vez = 0; }
       else { jog.online = false; this.garantirVezValida(); }
       this.sistema(`🚪 ${jog.nome} saiu.`);
@@ -215,6 +217,10 @@
           }
           return this.atualizar();
         }
+
+        case 'audio':
+          eu.audio = !!msg.on; eu.mudo = !!msg.mudo;
+          return this.atualizar();
 
         case 'reagir':
           if (REACOES.includes(msg.e)) this.broadcast({ t: 'reacao', e: msg.e, nome: eu.nome });
