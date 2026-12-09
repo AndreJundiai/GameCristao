@@ -596,18 +596,24 @@ async function alternarCamera() {
       camTrack = cam.getVideoTracks()[0];
       camTrack.onended = () => { if (cameraLigada) alternarCamera(); };
       trocarVideo(camTrack); cameraLigada = true;
-    } catch (e) { return erro('Câmera não liberada. Permita a câmera nas configurações do navegador.'); }
+    } catch (e) {
+      const msg = { NotReadableError: 'A câmera está sendo usada por outro aplicativo ou outra aba. Feche-o e tente de novo.',
+        NotFoundError: 'Nenhuma câmera encontrada neste aparelho.', OverconstrainedError: 'Não foi possível usar a câmera deste aparelho.' }[e.name];
+      return erro(msg || 'Câmera não liberada. Toque no cadeado ao lado do endereço do site e permita a câmera.');
+    }
   }
   anunciar(); renderBarra(); renderGaleria();
 }
 function reanunciarAudio() { if (audioLigado) { if (peer?.id && meuStream) monitorar(peer.id, meuStream); anunciar(); } }
 
 function registrarChamada(call) {
-  const reg = { call, el: null, vid: null, stream: null };
+  const reg = { call, el: null, vid: null, stream: null, inicio: Date.now() };
   chamadas.set(call.peer, reg);
   call.on('stream', (st) => {
     if (reg.el) return;
     reg.stream = st;
+    st.addEventListener('addtrack', () => renderGaleria());
+    st.getTracks().forEach((t) => (t.onunmute = () => renderGaleria()));
     const el = reg.el = document.createElement('audio');
     el.autoplay = true; el.playsInline = true; el.srcObject = st; document.body.appendChild(el);
     el.play().catch(() => { erro('Toque na tela para ouvir o áudio 🔊'); document.addEventListener('click', () => el.play(), { once: true }); });
@@ -642,16 +648,20 @@ function sincronizarAudio() {
 
 // faixa com o vídeo (ou a inicial do nome) de cada pessoa na chamada
 const tiles = new Map();
+let previa = null;
 function renderGaleria() {
   const gal = $('galeria');
   if (!gal) return;
   const itens = [];
   if (audioLigado && S && peer?.id) {
     const eu = S.jogadores.find((j) => j.id === meuId);
-    itens.push({ jid: meuId, pid: peer.id, nome: (eu?.nome || 'Você') + ' (você)', video: cameraLigada, mudo, stream: camTrack ? new MediaStream([camTrack]) : null, local: true });
-    for (const [pid, reg] of chamadas) {
-      const j = S.jogadores.find((x) => x.peerId === pid);
-      if (j && reg.stream) itens.push({ jid: j.id, pid, nome: j.nome, video: j.video, mudo: j.mudo, stream: reg.stream });
+    if (camTrack && previa?.getVideoTracks()[0] !== camTrack) previa = new MediaStream([camTrack]);
+    itens.push({ jid: meuId, pid: peer.id, nome: (eu?.nome || 'Você') + ' (você)', video: cameraLigada, mudo, stream: camTrack ? previa : null, local: true });
+    for (const j of S.jogadores) {
+      if (j.id === meuId || !j.audio || !j.online || !j.peerId) continue;
+      const reg = chamadas.get(j.peerId);
+      const temVideo = !!reg?.stream?.getVideoTracks().length;
+      itens.push({ jid: j.id, pid: j.peerId, nome: j.nome, video: j.video && temVideo, mudo: j.mudo, stream: reg?.stream || null, conectando: !reg?.stream });
     }
   }
   gal.classList.toggle('hidden', !itens.length);
@@ -667,12 +677,28 @@ function renderGaleria() {
     gal.appendChild(t);
     const v = t.querySelector('video');
     if (it.local) v.classList.add('espelho');
-    if (it.stream && v.srcObject?.getVideoTracks()[0] !== it.stream.getVideoTracks()[0]) { v.srcObject = it.stream; v.play().catch(() => {}); }
+if (it.stream && v.srcObject !== it.stream) { v.srcObject = it.stream; v.onloadedmetadata = () => v.play().catch(() => {}); }
+    if (it.stream && v.paused) v.play().catch(() => {});
     t.classList.toggle('semVideo', !it.video);
     t.classList.toggle('vez', S.fase === 'jogando' && it.jid === S.vezId);
     t.querySelector('.avatar').textContent = (it.nome || '?').trim()[0].toUpperCase();
-    t.querySelector('.nomeTile').textContent = `${it.mudo ? '🔇 ' : ''}${it.nome}`;
+    t.querySelector('.nomeTile').textContent = `${it.conectando ? '⏳ ' : it.mudo ? '🔇 ' : ''}${it.nome}${it.conectando ? ' — conectando…' : ''}`;
   }
+}
+
+// vigia: se uma conexão de áudio/vídeo falhar ou travar, refaz sozinho
+setInterval(() => {
+  if (!audioLigado) return;
+  for (const [pid, reg] of chamadas) {
+    const pc = reg.call.peerConnection, estado = pc?.iceConnectionState;
+    if (estado === 'failed' || estado === 'closed' || (!reg.stream && Date.now() - reg.inicio > 15000)) removerChamada(pid);
+  }
+  sincronizarAudio();
+}, 4000);
+function reconectarChamada() {
+  if (!audioLigado) return;
+  fecharChamadas(); erro('Reconectando áudio e vídeo…');
+  anunciar(); setTimeout(sincronizarAudio, 800);
 }
 
 function renderBarra() {
@@ -681,11 +707,12 @@ function renderBarra() {
     ? `<button class="btn" data-a="entrar">🎙️ Entrar na chamada</button><button class="btn2" data-a="camera">📷 Entrar com câmera</button>${n ? `<span class="muted">🎧 ${n} na chamada</span>` : ''}`
     : `<button class="btn2 ${mudo ? '' : 'ligado'}" data-a="mudo">${mudo ? '🔇 Microfone desligado' : '🎙️ Microfone ligado'}</button>
        <button class="btn2 ${cameraLigada ? 'ligado' : ''}" data-a="camera">${cameraLigada ? '📷 Câmera ligada' : '📷 Câmera desligada'}</button>
+       <button class="btn2" data-a="reconectar" title="Use se alguém não aparece ou não dá para ouvir">🔄 Reconectar</button>
        <button class="btn2" data-a="sair">📴 Sair</button><span class="muted">🎧 ${n} na chamada</span>`;
   document.querySelectorAll('.barraAudio').forEach((b) => {
     if (b.dataset.html === html) return;
     b.dataset.html = html; b.innerHTML = html;
-    b.querySelectorAll('button').forEach((bt) => (bt.onclick = { entrar: () => entrarAudio(false), mudo: alternarMudo, sair: sairAudio, camera: alternarCamera }[bt.dataset.a]));
+    b.querySelectorAll('button').forEach((bt) => (bt.onclick = { entrar: () => entrarAudio(false), mudo: alternarMudo, sair: sairAudio, camera: alternarCamera, reconectar: reconectarChamada }[bt.dataset.a]));
   });
 }
 
